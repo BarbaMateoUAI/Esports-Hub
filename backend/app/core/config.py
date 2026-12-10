@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # Demos (.dem): se guardan fuera de /uploads para que no queden públicas
+    DEMO_STORAGE_DIR: str = "demos_storage"
+    DEMO_MAX_SIZE_MB: int = 500
+
+    model_config =SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 settings = Settings()

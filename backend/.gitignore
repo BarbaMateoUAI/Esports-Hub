@@ -16,3 +16,6 @@ __pycache__/
 # Base de datos local (por si usaras SQLite)
 *.sqlite3
 *.db
+
+# Demos subidas (no versionar)
+demos_storage/

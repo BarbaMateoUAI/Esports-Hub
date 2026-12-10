@@ -3,13 +3,24 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 import traceback
 import json
+from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
-from app.api.endpoints import users, admin, teams, market
+from app.api.endpoints import users, admin, teams, market, matches
+from app.services.demo_import_service import mark_stale_imports
 import os
 
-app = FastAPI(title=settings.PROJECT_NAME)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Las demos que quedaron "procesando" por un reinicio pasan a error para poder re-subirlas.
+    try:
+        await mark_stale_imports()
+    except Exception as e:  # noqa: BLE001 - no impedir el arranque si la DB no está disponible
+        print(f"No se pudieron revisar las demos pendientes: {e}")
+    yield
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,6 +37,7 @@ app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
 app.include_router(teams.router, prefix="/api/teams", tags=["Teams"])
 app.include_router(market.router, prefix="/api/market", tags=["Market"])
+app.include_router(matches.router, prefix="/api/matches", tags=["Matches"])
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

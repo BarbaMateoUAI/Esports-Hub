@@ -39,7 +39,7 @@ export default function ResetPassword() {
     setError('');
 
     try {
-      const response = await api.post('/users/reset-password', { 
+      const response = await api.post('/users/reset-password', {
         token,
         new_password: password
       });
@@ -116,11 +116,10 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={loading}
-              className={`w-full py-3 rounded-lg font-bold text-white transition-all duration-300 ${
-                loading
+              className={`w-full py-3 rounded-lg font-bold text-white transition-all duration-300 ${loading
                   ? 'bg-gray-600 cursor-not-allowed'
                   : 'bg-hltv-accent hover:bg-hltv-accentHover shadow-[0_0_15px_rgba(33,150,243,0.3)]'
-              }`}
+                }`}
             >
               {loading ? 'Guardando...' : 'Restablecer contraseña'}
             </button>
@@ -129,7 +128,7 @@ export default function ResetPassword() {
 
         {(!token) && (
           <div className="text-center mt-6">
-            <Link 
+            <Link
               to="/forgot-password"
               className="inline-flex items-center gap-2 text-sm text-hltv-accent hover:text-white transition-colors group"
             >

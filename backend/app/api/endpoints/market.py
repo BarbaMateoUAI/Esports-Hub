@@ -107,6 +107,11 @@ async def offer_renegotiate(
     if not current_user.pro_profile:
         raise HTTPException(status_code=403, detail="Only pro players can initiate renegotiation")
 
+    user_perms = [p.name for p in current_user.all_permissions]
+    has_admin = any(r.name == "Admin" for r in current_user.roles)
+    if not has_admin and "negotiate_salary" not in user_perms:
+        raise HTTPException(status_code=403, detail="You lack the 'negotiate_salary' permission.")
+
     active_contract_result = await db.execute(
         select(Contract)
         .where(Contract.pro_id == current_user.pro_profile.id, Contract.status == ContractState.ACTIVE)
@@ -140,6 +145,11 @@ async def offer_contract(
     if not current_user.owner_profile:
         raise HTTPException(status_code=403, detail="Only team owners can offer contracts")
 
+    user_perms = [p.name for p in current_user.all_permissions]
+    has_admin = any(r.name == "Admin" for r in current_user.roles)
+    if not has_admin and "send_contracts" not in user_perms:
+        raise HTTPException(status_code=403, detail="You lack the 'send_contracts' permission.")
+
     team_result = await db.execute(select(Team).where(Team.owner_id == current_user.owner_profile.id))
     team = team_result.scalars().first()
     if not team:
@@ -167,6 +177,11 @@ async def offer_transfer(
 ):
     if not current_user.owner_profile:
         raise HTTPException(status_code=403, detail="Only team owners can make transfer offers")
+
+    user_perms = [p.name for p in current_user.all_permissions]
+    has_admin = any(r.name == "Admin" for r in current_user.roles)
+    if not has_admin and "manage_transfers" not in user_perms:
+        raise HTTPException(status_code=403, detail="You lack the 'manage_transfers' permission.")
 
     team_result = await db.execute(select(Team).where(Team.owner_id == current_user.owner_profile.id))
     team = team_result.scalars().first()
@@ -236,6 +251,11 @@ async def update_transfer_offer(
     if not current_user.owner_profile:
         raise HTTPException(status_code=403, detail="Only team owners can update transfer offers")
 
+    user_perms = [p.name for p in current_user.all_permissions]
+    has_admin = any(r.name == "Admin" for r in current_user.roles)
+    if not has_admin and "manage_transfers" not in user_perms:
+        raise HTTPException(status_code=403, detail="You lack the 'manage_transfers' permission.")
+
     team_result = await db.execute(select(Team).where(Team.owner_id == current_user.owner_profile.id))
     team = team_result.scalars().first()
     if not team:
@@ -286,6 +306,17 @@ async def update_contract_offer(
 
     if not is_my_pro_contract and not is_my_team_contract:
         raise HTTPException(status_code=403, detail="Not your contract")
+
+    user_perms = [p.name for p in current_user.all_permissions]
+    has_admin = any(r.name == "Admin" for r in current_user.roles)
+
+    if is_my_pro_contract and not has_admin:
+        if "accept_contracts" not in user_perms:
+            raise HTTPException(status_code=403, detail="You lack the 'accept_contracts' permission.")
+            
+    if is_my_team_contract and not has_admin:
+        if "send_contracts" not in user_perms:
+            raise HTTPException(status_code=403, detail="You lack the 'send_contracts' permission.")
 
     from app.services.states.context import ContractContext
     context = ContractContext(offer, db)

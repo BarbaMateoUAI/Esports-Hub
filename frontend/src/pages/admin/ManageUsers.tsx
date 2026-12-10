@@ -160,6 +160,9 @@ export default function ManageUsers() {
     setSortConfig({ key, direction });
   };
 
+  const activeUsers = sortedUsers.filter(u => !u.is_deleted);
+  const deletedUsers = sortedUsers.filter(u => u.is_deleted);
+
   const SortIcon = ({ columnKey }: { columnKey: string }) => {
     if (sortConfig?.key !== columnKey) return <ArrowUpDown className="w-3 h-3 text-gray-600" />;
     return sortConfig.direction === 'asc' ? <ChevronUp className="w-3 h-3 text-hltv-accent" /> : <ChevronDown className="w-3 h-3 text-hltv-accent" />;
@@ -209,7 +212,7 @@ export default function ManageUsers() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-800">
-              {sortedUsers.map(user => (
+              {activeUsers.map(user => (
                 <tr key={user.id} className="hover:bg-[#20252c] transition-colors">
                   <td className="px-4 py-2.5 text-gray-500 font-mono">#{user.id}</td>
                   <td className="px-4 py-2.5">
@@ -291,12 +294,100 @@ export default function ManageUsers() {
             </tbody>
           </table>
         </div>
-        {users.length === 0 && (
+        {activeUsers.length === 0 && (
           <div className="p-8 text-center text-gray-500 text-sm">
-            No hay usuarios registrados.
+            No hay usuarios activos registrados.
           </div>
         )}
       </div>
+
+      {deletedUsers.length > 0 && (
+        <div className="mt-8 animate-fade-in">
+          <div className="flex items-center gap-3 border-b border-gray-800 pb-4 mb-6">
+            <Trash2 className="w-6 h-6 text-red-500" />
+            <h3 className="text-xl font-bold text-gray-300">Usuarios Dados de Baja</h3>
+          </div>
+          <div className="bg-[#1c2026] border border-gray-800 rounded-lg overflow-hidden shadow-lg opacity-80">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#232830] border-b border-gray-800 text-gray-400">
+                  <tr>
+                    <th onClick={() => requestSort('id')} className="px-4 py-3 font-bold cursor-pointer hover:bg-gray-700 transition-colors select-none group w-20">
+                      <div className="flex items-center gap-2">ID<SortIcon columnKey="id" /></div>
+                    </th>
+                    <th onClick={() => requestSort('email')} className="px-4 py-3 font-bold cursor-pointer hover:bg-gray-700 transition-colors select-none group">
+                      <div className="flex items-center gap-2">Email<SortIcon columnKey="email" /></div>
+                    </th>
+                    <th onClick={() => requestSort('role')} className="px-4 py-3 font-bold cursor-pointer hover:bg-gray-700 transition-colors select-none group">
+                      <div className="flex items-center gap-2">Roles Actuales<SortIcon columnKey="role" /></div>
+                    </th>
+                    <th className="px-4 py-3 font-bold text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800">
+                  {deletedUsers.map(user => (
+                    <tr key={user.id} className="hover:bg-[#20252c] transition-colors">
+                      <td className="px-4 py-2.5 text-gray-500 font-mono">#{user.id}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-gray-600 line-through">{user.email}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-500/10 text-red-400 border border-red-500/20 uppercase tracking-wider">
+                            Inactivo
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex gap-1 flex-wrap">
+                          {user.roles && user.roles.length > 0 ? user.roles.map(r => (
+                            <span key={r.id} className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                              r.name === 'Admin' 
+                                ? 'bg-red-500/10 text-red-400 border border-red-500/20'
+                                : 'bg-hltv-accent/10 text-hltv-accent border border-hltv-accent/20'
+                            }`}>
+                              {r.name}
+                            </span>
+                          )) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-gray-800 text-gray-400">Sin Rol</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button 
+                            onClick={() => navigate(`/admin/users/${user.id}`)}
+                            className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 rounded transition-colors flex items-center gap-1"
+                            title="Ver Perfil Completo"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Ver
+                          </button>
+                          {!user.roles?.some(r => r.name === 'Admin') && (
+                            <>
+                              <button 
+                                onClick={() => handleRecoverUser(user.id)}
+                                className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20 rounded transition-colors"
+                              >
+                                Restaurar
+                              </button>
+                              <button 
+                                onClick={() => handlePermanentDeleteUser(user.id)}
+                                className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded transition-colors"
+                                title="Eliminar Definitivamente"
+                              >
+                                Eliminar
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editingUserId && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">

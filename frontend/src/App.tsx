@@ -117,21 +117,20 @@ const NavBar = () => {
 };
 
 const Home = () => (
-  <div className="p-8 max-w-7xl mx-auto">
-    <h1 className="text-2xl font-bold mb-4 border-l-4 border-hltv-accent pl-3 text-white">Partidos Próximos</h1>
-    <div className="bg-[#1c2026] border border-gray-800 rounded-md p-6 text-center text-gray-400 shadow-lg">
-      Aquí se listarán los partidos futuros...
-    </div>
-  </div>
+  <MatchesList
+    title="Partidos Próximos"
+    statuses={['UPCOMING', 'LIVE']}
+    emptyText="No hay partidos programados."
+    allowCreate
+  />
 );
 
 const Resultados = () => (
-  <div className="p-8 max-w-7xl mx-auto">
-    <h1 className="text-2xl font-bold mb-4 border-l-4 border-hltv-accent pl-3 text-white">Resultados (Demos)</h1>
-    <div className="bg-[#1c2026] border border-gray-800 rounded-md p-6 text-center text-gray-400 shadow-lg">
-      Partidos finalizados con sus demos parseadas...
-    </div>
-  </div>
+  <MatchesList
+    title="Resultados"
+    statuses={['FINISHED']}
+    emptyText="Todavía no hay partidos finalizados."
+  />
 );
 
 const Torneos = () => (
@@ -152,6 +151,8 @@ import Offers from './pages/team/Offers';
 import ManagePlayers from './pages/team/ManagePlayers';
 import TeamReports from './pages/team/TeamReports';
 import { ErrorBoundary } from './ErrorBoundary';
+import MatchesList from './pages/matches/MatchesList';
+import MatchDetail from './pages/matches/MatchDetail';
 
 export default function App() {
   return (
@@ -163,6 +164,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/resultados" element={<Resultados />} />
+              <Route path="/matches/:id" element={<MatchDetail />} />
               <Route path="/torneos" element={<Torneos />} />
               <Route path="/register" element={<Register />} />
               <Route path="/login" element={<Login />} />

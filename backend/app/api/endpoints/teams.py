@@ -38,7 +38,11 @@ async def get_my_team(
         contract_result = await db.execute(
             select(Contract)
             .options(selectinload(Contract.team).selectinload(Team.owner))
-            .where(Contract.pro_id == current_user.pro_profile.id, Contract.status == ContractState.ACTIVE)
+            .where(
+                Contract.pro_id == current_user.pro_profile.id,
+                Contract.status == ContractState.ACTIVE,
+                Contract.is_deleted == False,  # noqa: E712 - contratos dados de baja no cuentan
+            )
         )
         active_contract = contract_result.scalars().first()
         if active_contract:
@@ -59,7 +63,11 @@ async def get_team_roster(
     result = await db.execute(
         select(Contract)
         .options(selectinload(Contract.pro), selectinload(Contract.team).selectinload(Team.owner))
-        .where(Contract.team_id == team_id, Contract.status == ContractState.ACTIVE)
+        .where(
+            Contract.team_id == team_id,
+            Contract.status == ContractState.ACTIVE,
+            Contract.is_deleted == False,  # noqa: E712 - contratos dados de baja no cuentan
+        )
     )
     return result.scalars().all()
 
