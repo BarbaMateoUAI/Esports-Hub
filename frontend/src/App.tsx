@@ -51,6 +51,7 @@ const NavBar = () => {
             <div className="hidden md:flex h-full space-x-1">
               <NavLink to="/">Partidos</NavLink>
               <NavLink to="/resultados">Resultados</NavLink>
+              <NavLink to="/players">Jugadores</NavLink>
               <NavLink to="/torneos">Torneos</NavLink>
 
               {roles?.includes('TeamOwner') && (
@@ -128,7 +129,7 @@ const Home = () => (
 const Resultados = () => (
   <MatchesList
     title="Resultados"
-    statuses={['FINISHED']}
+    statuses={['AWAITING_DEMO', 'FINISHED']}
     emptyText="Todavía no hay partidos finalizados."
   />
 );
@@ -153,6 +154,8 @@ import TeamReports from './pages/team/TeamReports';
 import { ErrorBoundary } from './ErrorBoundary';
 import MatchesList from './pages/matches/MatchesList';
 import MatchDetail from './pages/matches/MatchDetail';
+import PlayersList from './pages/players/PlayersList';
+import PlayerProfile from './pages/players/PlayerProfile';
 
 export default function App() {
   return (
@@ -165,6 +168,8 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/resultados" element={<Resultados />} />
               <Route path="/matches/:id" element={<MatchDetail />} />
+              <Route path="/players" element={<PlayersList />} />
+              <Route path="/players/:id" element={<PlayerProfile />} />
               <Route path="/torneos" element={<Torneos />} />
               <Route path="/register" element={<Register />} />
               <Route path="/login" element={<Login />} />

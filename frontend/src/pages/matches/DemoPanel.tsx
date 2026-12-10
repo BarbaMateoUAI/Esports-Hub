@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
-import { FileUp, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { Clock, FileUp, Hourglass, Loader2, Play, RotateCcw, Trash2 } from 'lucide-react';
 import DemoValidation from './DemoValidation';
 import { DEMO_STATUS_LABEL, errorMessage } from './matchTypes';
-import type { DemoImport } from './matchTypes';
+import type { DemoImport, MatchDetail, MatchStatus } from './matchTypes';
 
 interface Props {
   matchId: number;
+  matchStatus: MatchStatus;
   lineupVersion: number;
   onChanged: () => void;
+  onMatchUpdated: (match: MatchDetail) => void;
 }
 
 const POLL_MS = 3000;
@@ -22,7 +24,7 @@ const STATUS_STYLE: Record<string, string> = {
   ERROR: 'text-red-300 bg-red-500/10',
 };
 
-export default function DemoPanel({ matchId, lineupVersion, onChanged }: Props) {
+export default function DemoPanel({ matchId, matchStatus, lineupVersion, onChanged, onMatchUpdated }: Props) {
   const [demo, setDemo] = useState<DemoImport | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -95,8 +97,18 @@ export default function DemoPanel({ matchId, lineupVersion, onChanged }: Props) 
     onChanged();
   };
 
+  const changeMatchStatus = async (target: 'awaiting-demo' | 'live') => {
+    try {
+      const res = await api.post(`/matches/${matchId}/status/${target}`);
+      onMatchUpdated(res.data);
+    } catch (err: any) {
+      alert(errorMessage(err, 'Error cambiando el estado del partido'));
+    }
+  };
+
   if (!demo) return null;
-  const canUpload = demo.status === 'NO_DEMO' || demo.status === 'ERROR';
+  const matchStarted = matchStatus === 'LIVE' || matchStatus === 'AWAITING_DEMO';
+  const canUpload = (demo.status === 'NO_DEMO' || demo.status === 'ERROR') && matchStarted;
 
   return (
     <section className="bg-[#1c2026] border border-gray-800 rounded-md p-5 space-y-4">
@@ -109,7 +121,18 @@ export default function DemoPanel({ matchId, lineupVersion, onChanged }: Props) 
           </span>
           {demo.original_filename && <span className="text-xs text-gray-500">{demo.original_filename}</span>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {matchStatus === 'LIVE' && demo.status !== 'CONFIRMED' && (
+            <button onClick={() => changeMatchStatus('awaiting-demo')} className="flex items-center gap-1 text-sm font-bold text-yellow-300 hover:text-yellow-200 px-3 py-1.5 rounded bg-yellow-500/10"
+              title="El partido terminó pero todavía falta cargar la demo">
+              <Hourglass className="w-4 h-4" /> Marcar "esperando demo"
+            </button>
+          )}
+          {matchStatus === 'AWAITING_DEMO' && (
+            <button onClick={() => changeMatchStatus('live')} className="flex items-center gap-1 text-sm font-bold text-gray-300 hover:text-white px-3 py-1.5 rounded bg-gray-700/50">
+              <Play className="w-4 h-4" /> Volver a "en juego"
+            </button>
+          )}
           {demo.status === 'CONFIRMED' && (
             <button onClick={handleReopen} className="flex items-center gap-1 text-sm font-bold text-yellow-300 hover:text-yellow-200 px-3 py-1.5 rounded bg-yellow-500/10">
               <RotateCcw className="w-4 h-4" /> Reabrir validación
@@ -129,6 +152,12 @@ export default function DemoPanel({ matchId, lineupVersion, onChanged }: Props) 
 
       {demo.status === 'PROCESSING' && (
         <p className="text-sm text-gray-400">Parseando la demo en segundo plano. Esta pantalla se actualiza sola.</p>
+      )}
+
+      {matchStatus === 'UPCOMING' && (demo.status === 'NO_DEMO' || demo.status === 'ERROR') && (
+        <p className="flex items-center gap-2 text-sm text-gray-400">
+          <Clock className="w-4 h-4" /> La demo se puede subir cuando el partido empiece (a la hora programada).
+        </p>
       )}
 
       {canUpload && (

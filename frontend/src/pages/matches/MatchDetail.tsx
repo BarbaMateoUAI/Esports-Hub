@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
-import { ArrowLeft, Edit, Play, Flag, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowLeft, Edit, Trash2 } from 'lucide-react';
 import DemoPanel from './DemoPanel';
 import LineupEditor from './LineupEditor';
 import {
@@ -25,6 +25,8 @@ export default function MatchDetail() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [form, setForm] = useState({ scheduled_time: '', map_name: '', tournament_id: '' });
   const [score, setScore] = useState({ a: '', b: '' });
+  // Un partido terminado (o esperando demo) ya no se puede reprogramar
+  const canReschedule = match?.status === 'UPCOMING' || match?.status === 'LIVE';
 
   const fetchMatch = async () => {
     try {
@@ -57,7 +59,7 @@ export default function MatchDetail() {
     e.preventDefault();
     try {
       const res = await api.patch(`/matches/${matchId}`, {
-        scheduled_time: form.scheduled_time,
+        ...(canReschedule ? { scheduled_time: form.scheduled_time } : {}),
         map_name: form.map_name || null,
         tournament_id: form.tournament_id ? Number(form.tournament_id) : null,
       });
@@ -65,15 +67,6 @@ export default function MatchDetail() {
       setEditingInfo(false);
     } catch (err: any) {
       alert(errorMessage(err, 'Error guardando el partido'));
-    }
-  };
-
-  const changeStatus = async (status: string) => {
-    try {
-      const res = await api.patch(`/matches/${matchId}/status`, { status });
-      setMatch(res.data);
-    } catch (err: any) {
-      alert(errorMessage(err, 'Error cambiando el estado'));
     }
   };
 
@@ -111,7 +104,7 @@ export default function MatchDetail() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
-      <Link to={match.status === 'FINISHED' ? '/resultados' : '/'} className="inline-flex items-center gap-1 text-sm text-gray-400 hover:text-white">
+      <Link to={match.status === 'FINISHED' || match.status === 'AWAITING_DEMO' ? '/resultados' : '/'} className="inline-flex items-center gap-1 text-sm text-gray-400 hover:text-white">
         <ArrowLeft className="w-4 h-4" /> Volver
       </Link>
 
@@ -145,28 +138,11 @@ export default function MatchDetail() {
       {canManage && (
         <section className="bg-[#1c2026] border border-hltv-accent/40 rounded-md p-5 space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-2">
-            <h2 className="text-white font-bold">Gestión del partido</h2>
+            <div>
+              <h2 className="text-white font-bold">Gestión del partido</h2>
+              <p className="text-xs text-gray-500">El estado cambia solo: pasa a "en juego" a la hora programada y a "terminado" al confirmar la demo.</p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {match.status === 'UPCOMING' && (
-                <button onClick={() => changeStatus('LIVE')} className="flex items-center gap-1 bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded text-sm font-bold">
-                  <Play className="w-4 h-4" /> Pasar a "En juego"
-                </button>
-              )}
-              {match.status === 'LIVE' && (
-                <>
-                  <button onClick={() => changeStatus('UPCOMING')} className="flex items-center gap-1 bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded text-sm font-bold">
-                    <RotateCcw className="w-4 h-4" /> Volver a "Próximo"
-                  </button>
-                  <button onClick={() => changeStatus('FINISHED')} className="flex items-center gap-1 bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded text-sm font-bold">
-                    <Flag className="w-4 h-4" /> Finalizar
-                  </button>
-                </>
-              )}
-              {match.status === 'FINISHED' && (
-                <button onClick={() => changeStatus('LIVE')} className="flex items-center gap-1 bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded text-sm font-bold">
-                  <RotateCcw className="w-4 h-4" /> Volver a "En juego"
-                </button>
-              )}
               <button onClick={startEditInfo} className="flex items-center gap-1 bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded text-sm font-bold">
                 <Edit className="w-4 h-4" /> Editar datos
               </button>
@@ -180,7 +156,7 @@ export default function MatchDetail() {
             <form onSubmit={saveInfo} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end bg-[#13161b] p-4 rounded border border-gray-800">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Fecha y hora</label>
-                <input type="datetime-local" required className={inputCls} value={form.scheduled_time} onChange={e => setForm({ ...form, scheduled_time: e.target.value })} />
+                <input type="datetime-local" required disabled={!canReschedule} title={canReschedule ? undefined : 'El partido ya terminó: no se puede reprogramar'} className={`${inputCls} disabled:opacity-50`} value={form.scheduled_time} onChange={e => setForm({ ...form, scheduled_time: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Mapa</label>
@@ -304,7 +280,7 @@ export default function MatchDetail() {
         </section>
       )}
 
-      {canManage && <DemoPanel matchId={matchId} lineupVersion={lineupVersion} onChanged={fetchMatch} />}
+      {canManage && <DemoPanel matchId={matchId} matchStatus={match.status} lineupVersion={lineupVersion} onChanged={fetchMatch} onMatchUpdated={setMatch} />}
     </div>
   );
 }

@@ -58,9 +58,6 @@ class MatchUpdate(BaseModel):
     score_b: Optional[int] = None
 
 
-class MatchStatusUpdate(BaseModel):
-    status: MatchStatus
-
 class LineupUpdate(BaseModel):
     team_a_pro_ids: List[int] = []
     team_b_pro_ids: List[int] = []

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
-export type MatchStatus = 'UPCOMING' | 'LIVE' | 'FINISHED';
+export type MatchStatus = 'UPCOMING' | 'LIVE' | 'AWAITING_DEMO' | 'FINISHED';
 export type DemoStatus = 'NO_DEMO' | 'PROCESSING' | 'PENDING_VALIDATION' | 'CONFIRMED' | 'ERROR';
 
 export interface TeamSimple {
@@ -123,7 +123,8 @@ export interface DemoValidation {
 export const MATCH_STATUS_LABEL: Record<MatchStatus, string> = {
   UPCOMING: 'Próximo',
   LIVE: 'En juego',
-  FINISHED: 'Finalizado',
+  AWAITING_DEMO: 'Esperando demo',
+  FINISHED: 'Terminado',
 };
 
 export const DEMO_STATUS_LABEL: Record<DemoStatus, string> = {
@@ -137,6 +138,7 @@ export const DEMO_STATUS_LABEL: Record<DemoStatus, string> = {
 export const MATCH_STATUS_STYLE: Record<MatchStatus, string> = {
   UPCOMING: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
   LIVE: 'bg-red-500/10 text-red-400 border-red-500/30',
+  AWAITING_DEMO: 'bg-yellow-500/10 text-yellow-300 border-yellow-500/30',
   FINISHED: 'bg-gray-500/10 text-gray-400 border-gray-500/30',
 };
 

@@ -23,7 +23,8 @@ WRITE_ENDPOINTS = [
     ("post", "/api/matches", {"json": {"team_a_id": 1, "team_b_id": 2, "scheduled_time": "2026-12-01T18:00:00"}}),
     ("post", "/api/matches/tournaments", {"json": {"name": "Copa"}}),
     ("patch", "/api/matches/1", {"json": {"map_name": "de_nuke"}}),
-    ("patch", "/api/matches/1/status", {"json": {"status": "LIVE"}}),
+    ("post", "/api/matches/1/status/awaiting-demo", {}),
+    ("post", "/api/matches/1/status/live", {}),
     ("put", "/api/matches/1/lineup", {"json": {"team_a_pro_ids": [], "team_b_pro_ids": []}}),
     ("delete", "/api/matches/1", {}),
     ("post", "/api/matches/1/demo", {"files": {"file": ("demo.dem", b"fake", "application/octet-stream")}}),
@@ -77,6 +78,13 @@ def test_can_manage_matches_rules(user_factory):
     deleted = user_factory(roles=["Admin"])
     deleted.is_deleted = True
     assert not deps.can_manage_matches(deleted)
+
+
+@pytest.mark.parametrize("url", ["/api/players", "/api/players/1"])
+def test_player_endpoints_are_public(client, url):
+    """Sin token no debe responder 401/403 (falla al tocar la base falsa, lo que prueba que no pidió sesión)."""
+    with pytest.raises(AssertionError, match="base de datos"):
+        client.get(url)
 
 
 def test_permissions_endpoint_for_guest(client):

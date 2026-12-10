@@ -20,21 +20,17 @@ from app.models.matches import (
 from app.models.users import CS2Role, ProProfile, User
 from app.schemas.matches import (
     AssignmentsPayload, DemoImportResponse, DemoValidationResponse, LineupEntry, LineupUpdate,
-    MatchCreate, MatchDetailResponse, MatchResponse, MatchStatusUpdate, MatchUpdate,
+    MatchCreate, MatchDetailResponse, MatchResponse, MatchUpdate,
     ParsedGroupValidation, ParsedPlayerValidation, PlayerOption, PlayerStatResponse, TeamSimple,
     TeamStatResponse, TournamentCreate, TournamentResponse, ValidationIssues,
 )
 from app.services.demo_assignment import GroupInput, PlayerInput, name_similarity, suggest_matches, validate_assignment
 from app.services.demo_import_service import process_demo_import
+from app.services.match_status_service import now as status_now, sync_time_based_statuses
+from app.services.states.context import MatchContext
 
 router = APIRouter()
 
-# Transiciones de estado permitidas (se permite volver un paso atrás para corregir errores)
-ALLOWED_TRANSITIONS = {
-    MatchStatus.UPCOMING: {MatchStatus.LIVE},
-    MatchStatus.LIVE: {MatchStatus.FINISHED, MatchStatus.UPCOMING},
-    MatchStatus.FINISHED: {MatchStatus.LIVE},
-}
 NON_PLAYER_ROLES = {CS2Role.COACH, CS2Role.ANALYST}
 CHUNK_SIZE = 1024 * 1024
 
@@ -157,13 +153,14 @@ async def list_matches(
     status_filter: Optional[List[MatchStatus]] = Query(None, alias="status"),
     db: AsyncSession = Depends(get_db),
 ):
+    await sync_time_based_statuses(db)
     query = select(Match).options(
         selectinload(Match.team_a), selectinload(Match.team_b),
         selectinload(Match.tournament), selectinload(Match.demo_imports),
     )
     if status_filter:
         query = query.where(Match.status.in_(status_filter))
-    if status_filter and set(status_filter) == {MatchStatus.FINISHED}:
+    if status_filter and set(status_filter) <= {MatchStatus.FINISHED, MatchStatus.AWAITING_DEMO}:
         query = query.order_by(Match.scheduled_time.desc().nullslast())
     else:
         query = query.order_by(Match.scheduled_time.asc().nullslast())
@@ -195,6 +192,7 @@ async def list_player_options(
 
 @router.get("/{match_id}", response_model=MatchDetailResponse)
 async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
+    await sync_time_based_statuses(db, match_id)
     match = await _get_match(db, match_id, detail=True)
     return _match_detail_response(match)
 
@@ -241,6 +239,7 @@ async def create_match(
         map_name=(data.map_name or "").strip() or None,
         status=MatchStatus.UPCOMING,
     )
+    MatchContext(match).sync_with_clock(status_now())
     db.add(match)
     await db.flush()
 
@@ -276,7 +275,9 @@ async def update_match(
     if "scheduled_time" in fields and data.scheduled_time is None:
         raise HTTPException(status_code=400, detail="La fecha y hora son obligatorias")
 
-    for f in ("scheduled_time", "tournament_id", "score_a", "score_b"):
+    if "scheduled_time" in fields and data.scheduled_time != match.scheduled_time:
+        MatchContext(match).reschedule(data.scheduled_time, status_now())
+    for f in ("tournament_id", "score_a", "score_b"):
         if f in fields:
             setattr(match, f, getattr(data, f))
     if "map_name" in fields:
@@ -286,20 +287,29 @@ async def update_match(
     return _match_detail_response(await _get_match(db, match_id, detail=True))
 
 
-@router.patch("/{match_id}/status", response_model=MatchDetailResponse)
-async def update_match_status(
+@router.post("/{match_id}/status/awaiting-demo", response_model=MatchDetailResponse)
+async def mark_match_awaiting_demo(
     match_id: int,
-    data: MatchStatusUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_manage_matches),
 ):
+    """El partido terminó pero todavía falta cargar la demo (solo desde 'en juego')."""
+    await sync_time_based_statuses(db, match_id)
     match = await _get_match(db, match_id)
-    if data.status != match.status and data.status not in ALLOWED_TRANSITIONS[match.status]:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No se puede pasar de {match.status.value} a {data.status.value}",
-        )
-    match.status = data.status
+    MatchContext(match).mark_awaiting_demo()
+    await db.commit()
+    return _match_detail_response(await _get_match(db, match_id, detail=True))
+
+
+@router.post("/{match_id}/status/live", response_model=MatchDetailResponse)
+async def resume_match_live(
+    match_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_manage_matches),
+):
+    """Deshace 'esperando demo' (vuelve a depender de la hora)."""
+    match = await _get_match(db, match_id)
+    MatchContext(match).resume_live(status_now())
     await db.commit()
     return _match_detail_response(await _get_match(db, match_id, detail=True))
 
@@ -369,7 +379,10 @@ async def upload_demo(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_manage_matches),
 ):
-    await _get_match(db, match_id)
+    await sync_time_based_statuses(db, match_id)
+    match = await _get_match(db, match_id)
+    # Solo se sube la demo de un partido que ya empezó (en juego / esperando demo)
+    MatchContext(match).check_can_upload_demo()
 
     filename = file.filename or ""
     if not filename.lower().endswith(".dem"):
@@ -449,6 +462,8 @@ async def delete_demo(
     if demo_import.status == DemoImportStatus.PROCESSING:
         raise HTTPException(status_code=409, detail="La demo se está procesando; esperá a que termine")
     path = demo_import.file_path
+    if demo_import.status == DemoImportStatus.CONFIRMED:
+        MatchContext(await _get_match(db, match_id)).on_demo_reverted()
     # Las stats definitivas generadas desde esta demo se borran en cascada (demo_import_id)
     await db.delete(demo_import)
     await db.commit()
@@ -667,6 +682,7 @@ async def confirm_demo(
             rounds_won=g.rounds_won, **team_totals,
         ))
 
+    MatchContext(match).on_demo_confirmed()
     demo_import.status = DemoImportStatus.CONFIRMED
     demo_import.confirmed_at = datetime.utcnow()
     await db.commit()
@@ -683,6 +699,7 @@ async def reopen_demo_validation(
     demo_import = await _require_import(db, match_id, {DemoImportStatus.CONFIRMED})
     await db.execute(delete(MatchPlayerStat).where(MatchPlayerStat.demo_import_id == demo_import.id))
     await db.execute(delete(MatchTeamStat).where(MatchTeamStat.demo_import_id == demo_import.id))
+    MatchContext(await _get_match(db, match_id)).on_demo_reverted()
     demo_import.status = DemoImportStatus.PENDING_VALIDATION
     demo_import.confirmed_at = None
     await db.commit()

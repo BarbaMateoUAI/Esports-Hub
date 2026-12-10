@@ -11,9 +11,10 @@ if TYPE_CHECKING:
     from app.models.users import ProProfile, User
 
 class MatchStatus(enum.Enum):
-    UPCOMING = "UPCOMING"   # Próximo (programado)
-    LIVE = "LIVE"           # En juego
-    FINISHED = "FINISHED"   # Finalizado
+    UPCOMING = "UPCOMING"           # Próximo: todavía no llegó la hora
+    LIVE = "LIVE"                   # En juego: ya pasó la hora programada
+    AWAITING_DEMO = "AWAITING_DEMO" # Terminó pero falta cargar la demo (lo marca el admin)
+    FINISHED = "FINISHED"           # Terminado: demo cargada y estadísticas confirmadas
 
 class DemoImportStatus(enum.Enum):
     NO_DEMO = "NO_DEMO"
