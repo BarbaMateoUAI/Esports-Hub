@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import api from '../services/api';
 
 interface AuthState {
   token: string | null;
@@ -45,6 +46,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const currentToken = localStorage.getItem('token');
+    if (currentToken) {
+      // Registra el cierre de sesión en la auditoría. El token se pasa explícitamente porque
+      // se borra de localStorage enseguida; si la request falla, el logout local sigue igual.
+      api.post('/users/logout', null, { headers: { Authorization: `Bearer ${currentToken}` } }).catch(() => {});
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('roles');
     setAuthState({ token: null, roles: null });

@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
-from app.api.endpoints import users, admin, teams, market, matches, players
+from app.api.endpoints import users, admin, teams, market, matches, players, audit
 from app.services.demo_import_service import mark_stale_imports
 import os
 
@@ -35,6 +35,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
+app.include_router(audit.router, prefix="/api/admin/audit", tags=["Audit"])
 app.include_router(teams.router, prefix="/api/teams", tags=["Teams"])
 app.include_router(market.router, prefix="/api/market", tags=["Market"])
 app.include_router(matches.router, prefix="/api/matches", tags=["Matches"])

@@ -1,11 +1,12 @@
 import { Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Users, Shield, TrendingUp } from 'lucide-react';
+import { Users, Shield, TrendingUp, ScrollText } from 'lucide-react';
 import ManageUsers from './ManageUsers';
 import ManageRoles from './ManageRoles';
 import AdminReports from './AdminReports';
 import AdminUserProfile from './AdminUserProfile';
 import ManageContracts from './ManageContracts';
+import AuditLogs from './AuditLogs';
 import { Calendar as CalendarIcon } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -46,6 +47,7 @@ export default function AdminDashboard() {
           <NavItem to="/admin/roles" icon={Shield} label="Roles y Permisos" />
           <NavItem to="/admin/contracts" icon={CalendarIcon} label="Contratos" />
           <NavItem to="/admin/reports" icon={TrendingUp} label="Reportes" />
+          <NavItem to="/admin/audit" icon={ScrollText} label="Auditoría" />
         </nav>
       </aside>
 
@@ -57,6 +59,7 @@ export default function AdminDashboard() {
           <Route path="/roles" element={<ManageRoles />} />
           <Route path="/contracts" element={<ManageContracts />} />
           <Route path="/reports" element={<AdminReports />} />
+          <Route path="/audit" element={<AuditLogs />} />
         </Routes>
       </main>
     </div>

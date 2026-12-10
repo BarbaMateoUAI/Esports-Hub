@@ -18,7 +18,8 @@ async def seed_db():
             {"name": "view_all", "description": "Puede ver toda la información de la plataforma"},
             {"name": "manage_users", "description": "Puede crear, editar, eliminar usuarios"},
             {"name": "manage_roles", "description": "Puede crear, editar, eliminar roles y permisos"},
-            {"name": "manage_matches", "description": "Permite crear torneos, asignar equipos a dichos torneos, crear los partidos que se van a jugar y subir la demo para que se carguen las stats"},
+            {"name": "view_audit", "description": "Puede ver los registros de auditoría (inicios y cierres de sesión)"},
+            {"name": "manage_matches","description": "Permite crear torneos, asignar equipos a dichos torneos, crear los partidos que se van a jugar y subir la demo para que se carguen las stats"},
         ]
         
         db_permissions = []

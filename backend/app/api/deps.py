@@ -89,6 +89,23 @@ async def require_manage_matches(current_user: User = Depends(get_current_user))
         )
     return current_user
 
+VIEW_AUDIT_PERMISSION = "view_audit"
+
+def can_view_audit(user: Optional[User]) -> bool:
+    if user is None or user.is_deleted:
+        return False
+    if any(r.name == "Admin" for r in user.roles):
+        return True
+    return any(p.name == VIEW_AUDIT_PERMISSION for p in user.all_permissions)
+
+async def require_view_audit(current_user: User = Depends(get_current_user)) -> User:
+    if not can_view_audit(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"You lack the '{VIEW_AUDIT_PERMISSION}' permission."
+        )
+    return current_user
+
 async def get_current_admin_user(current_user: User = Depends(get_current_user)) -> User:
     has_admin = any(r.name == "Admin" for r in current_user.roles)
     has_perms = len(current_user.all_permissions) > 0

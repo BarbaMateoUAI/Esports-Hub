@@ -17,7 +17,8 @@ from app.db.database import Base
 # IMPORTANTE: Importar todos los archivos que contienen modelos
 import app.models.users 
 import app.models.esports 
-import app.models.matches 
+import app.models.matches
+import app.models.audit
 
 # 3. Importar los settings de tu app para sacar la URL de conexión
 from app.core.config import settings

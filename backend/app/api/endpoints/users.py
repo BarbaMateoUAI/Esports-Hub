@@ -42,13 +42,24 @@ from app.schemas.user import Token
 from fastapi import HTTPException, status
 from app.core.security import create_access_token
 
+from fastapi import Request
+from app.api.deps import get_current_user
+from app.models.audit import AuditEvent
+from app.models.users import User
+from app.services.audit_service import record_event
+
 @router.post("/login", response_model=Token)
 async def login_for_access_token(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db)
 ):
     user = await crud_user.authenticate_user(db, form_data.username, form_data.password)
     if not user:
+        # Intento fallido: se guarda el email ingresado (nunca la contraseña)
+        existing = await crud_user.get_user_by_email(db, form_data.username)
+        await record_event(db, AuditEvent.LOGIN_FAILED, form_data.username, request,
+                           user_id=existing.id if existing else None)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -56,7 +67,20 @@ async def login_for_access_token(
         )
     role_names = [r.name for r in user.roles]
     access_token = create_access_token(data={"sub": user.email, "roles": role_names})
+    await record_event(db, AuditEvent.LOGIN, user.email, request, user_id=user.id)
     return {"access_token": access_token, "token_type": "bearer", "roles": role_names}
+
+@router.post("/logout", status_code=204)
+async def logout(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    El token JWT no se invalida en el servidor (no hay lista de revocación); este endpoint
+    registra el cierre de sesión para la auditoría. El frontend descarta el token.
+    """
+    await record_event(db, AuditEvent.LOGOUT, current_user.email, request, user_id=current_user.id)
 
 from app.api.deps import get_current_user
 from app.schemas.user import UserProfileResponse
