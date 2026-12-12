@@ -40,6 +40,7 @@ class ParsedPlayer:
     hs_pct: float = 0.0
     kast: Optional[float] = None
     rating: Optional[float] = None
+    weapon_kills: dict[str, int] = field(default_factory=dict)  # {"ak47": 12, "awp": 3, ...}
 
 
 @dataclass
@@ -72,6 +73,17 @@ def _player_key(steamid, name) -> Optional[str]:
     return sid
 
 
+def normalize_weapon(weapon) -> Optional[str]:
+    """'weapon_ak47' / 'AK47' -> 'ak47'. None si la kill no tiene arma (p. ej. caída o bomba sin nombre)."""
+    if not weapon:
+        return None
+    name = str(weapon).strip().lower().removeprefix("weapon_")
+    # Todos los cuchillos (skins incluidas: knife_karambit, bayonet...) cuentan como uno solo
+    if name.startswith("knife") or name == "bayonet":
+        return "knife"
+    return name or None
+
+
 def _rows(df: Optional[pl.DataFrame], cols: list[str]) -> list[dict]:
     if df is None or df.is_empty():
         return []
@@ -92,7 +104,7 @@ def build_result(
     (no lee el archivo), así se puede testear con DataFrames armados a mano.
 
     ticks: columnas name, steamid, side, round_num (y opcional team_clan_name).
-    kills: attacker_/victim_/assister_ (name, steamid, side), headshot.
+    kills: attacker_/victim_/assister_ (name, steamid, side), headshot, weapon.
     damages: attacker_/victim_ (name, steamid, side), dmg_health_real.
     rounds: round_num, winner ("ct"/"t").
     extra_stats: {clave_interna: {"kast": float, "rating": float}} (opcional).
@@ -159,7 +171,7 @@ def build_result(
     kill_cols = [
         "attacker_name", "attacker_steamid", "attacker_side",
         "victim_name", "victim_steamid", "victim_side",
-        "assister_name", "assister_steamid", "assister_side", "headshot",
+        "assister_name", "assister_steamid", "assister_side", "headshot", "weapon",
     ]
     for row in _rows(kills, kill_cols):
         victim = _player_key(row.get("victim_steamid"), row.get("victim_name"))
@@ -176,6 +188,10 @@ def build_result(
             stats[attacker].kills += 1
             if row.get("headshot"):
                 stats[attacker].headshot_kills += 1
+            weapon = normalize_weapon(row.get("weapon"))
+            if weapon:
+                wk = stats[attacker].weapon_kills
+                wk[weapon] = wk.get(weapon, 0) + 1
         if assister in stats and row.get("assister_side") != row.get("victim_side"):
             stats[assister].assists += 1
 

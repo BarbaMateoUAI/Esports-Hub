@@ -14,6 +14,7 @@ class AuditEvent(enum.Enum):
     LOGIN = "LOGIN"
     LOGOUT = "LOGOUT"
     LOGIN_FAILED = "LOGIN_FAILED"
+    DB_BACKUP = "DB_BACKUP"
 
 
 class AuditLog(Base):

@@ -674,6 +674,7 @@ async def confirm_demo(
                 match_id=match_id, pro_id=p.assignment.pro_id, team_id=team_id, demo_import_id=demo_import.id,
                 kills=p.kills, deaths=p.deaths, assists=p.assists, headshot_kills=p.headshot_kills,
                 damage=p.damage, adr=p.adr, hs_pct=p.hs_pct, kast=p.kast, rating=p.rating or 0.0,
+                weapon_kills=p.weapon_kills,
             ))
             for k in team_totals:
                 team_totals[k] += getattr(p, k)

@@ -106,6 +106,18 @@ async def require_view_audit(current_user: User = Depends(get_current_user)) -> 
         )
     return current_user
 
+def is_admin(user: Optional[User]) -> bool:
+    return user is not None and not user.is_deleted and any(r.name == "Admin" for r in user.roles)
+
+async def require_admin_role(current_user: User = Depends(get_current_user)) -> User:
+    """Solo el rol Admin: para acciones sensibles como descargar la base completa."""
+    if not is_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only users with the Admin role can do this."
+        )
+    return current_user
+
 async def get_current_admin_user(current_user: User = Depends(get_current_user)) -> User:
     has_admin = any(r.name == "Admin" for r in current_user.roles)
     has_perms = len(current_user.all_permissions) > 0

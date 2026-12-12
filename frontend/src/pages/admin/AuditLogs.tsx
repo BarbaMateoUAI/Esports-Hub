@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, LogIn, LogOut, RefreshCw, Search, ShieldAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, Download, LogIn, LogOut, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
-type AuditEvent = 'LOGIN' | 'LOGOUT' | 'LOGIN_FAILED';
+type AuditEvent = 'LOGIN' | 'LOGOUT' | 'LOGIN_FAILED' | 'DB_BACKUP';
 
 interface AuditLog {
   id: number;
@@ -18,7 +19,14 @@ const EVENT_INFO: Record<AuditEvent, { label: string; cls: string; Icon: typeof 
   LOGIN: { label: 'Inicio de sesión', cls: 'text-green-300 bg-green-500/10', Icon: LogIn },
   LOGOUT: { label: 'Cierre de sesión', cls: 'text-blue-300 bg-blue-500/10', Icon: LogOut },
   LOGIN_FAILED: { label: 'Intento fallido', cls: 'text-red-300 bg-red-500/10', Icon: ShieldAlert },
+  DB_BACKUP: { label: 'Backup de la base', cls: 'text-yellow-300 bg-yellow-500/10', Icon: Database },
 };
+
+/** Lee el nombre de archivo de Content-Disposition (el backend lo arma con fecha y hora). */
+function filenameFrom(disposition: string | undefined): string {
+  const match = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  return match ? decodeURIComponent(match[1]) : `backup_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.bak`;
+}
 
 const PAGE_SIZE = 50;
 
@@ -33,6 +41,10 @@ function describeAgent(ua: string | null): string {
 }
 
 export default function AuditLogs() {
+  const { roles } = useAuth();
+  const isAdmin = !!roles?.includes('Admin');
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -67,6 +79,31 @@ export default function AuditLogs() {
 
   useEffect(() => { fetchLogs(); }, [page, appliedSearch, event, dateFrom, dateTo]);
 
+  const downloadBackup = async () => {
+    if (!window.confirm('Se va a descargar una copia completa de la base de datos (incluye datos de usuarios y hashes de contraseñas). Guardala en un lugar seguro. ¿Continuar?')) return;
+    try {
+      setBackingUp(true);
+      setBackupError(null);
+      const res = await api.get('/admin/audit/backup', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filenameFrom(res.headers['content-disposition']);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      fetchLogs(); // la descarga queda registrada en la auditoría
+    } catch (err: any) {
+      // Con responseType 'blob' el error JSON también llega como blob
+      let detail: string | undefined;
+      try { detail = JSON.parse(await err?.response?.data?.text())?.detail; } catch { /* sin detalle */ }
+      setBackupError(detail || 'No se pudo generar el backup de la base de datos');
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
   // Cualquier cambio de filtro vuelve a la primera página
   const updateFilter = (fn: () => void) => { fn(); setPage(1); };
 
@@ -78,12 +115,32 @@ export default function AuditLogs() {
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h1 className="text-xl font-bold text-white">Auditoría</h1>
-          <p className="text-xs text-gray-500">Inicios y cierres de sesión de los usuarios, e intentos de inicio fallidos.</p>
+          <p className="text-xs text-gray-500">Inicios y cierres de sesión de los usuarios, intentos de inicio fallidos y descargas de backup.</p>
         </div>
-        <button onClick={fetchLogs} className="flex items-center gap-1 text-sm font-bold text-gray-400 hover:text-white">
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Actualizar
-        </button>
+        <div className="flex items-center gap-4">
+          {isAdmin && (
+            <button
+              onClick={downloadBackup}
+              disabled={backingUp}
+              title="Descarga un archivo .bak con toda la base de datos (se restaura con pg_restore)"
+              className="flex items-center gap-1.5 text-sm font-bold px-3 py-2 rounded bg-hltv-accent/10 text-hltv-accent hover:bg-hltv-accent hover:text-white disabled:opacity-50 disabled:cursor-wait"
+            >
+              {backingUp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {backingUp ? 'Generando backup...' : 'Descargar backup de la base'}
+            </button>
+          )}
+          <button onClick={fetchLogs} className="flex items-center gap-1 text-sm font-bold text-gray-400 hover:text-white">
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Actualizar
+          </button>
+        </div>
       </div>
+
+      {backupError && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-sm text-red-300 flex justify-between gap-3">
+          <span>{backupError}</span>
+          <button onClick={() => setBackupError(null)} className="text-red-300 hover:text-white font-bold">×</button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2 items-end bg-[#1c2026] border border-gray-800 rounded-lg p-3">
         <form onSubmit={e => { e.preventDefault(); updateFilter(() => setAppliedSearch(search)); }} className="relative">
@@ -95,6 +152,7 @@ export default function AuditLogs() {
           <option value="LOGIN">Inicios de sesión</option>
           <option value="LOGOUT">Cierres de sesión</option>
           <option value="LOGIN_FAILED">Intentos fallidos</option>
+          <option value="DB_BACKUP">Backups de la base</option>
         </select>
         <label className="text-xs text-gray-400 font-bold">Desde
           <input type="date" className={`${inputCls} block mt-1`} value={dateFrom} max={dateTo || undefined} onChange={e => updateFilter(() => setDateFrom(e.target.value))} />

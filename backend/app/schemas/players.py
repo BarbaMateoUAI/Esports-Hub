@@ -70,6 +70,11 @@ class PlayerTotals(BaseModel):
     rating: Optional[float] = None
 
 
+class WeaponKills(BaseModel):
+    weapon: str
+    kills: int
+
+
 class PlayerProfile(BaseModel):
     id: int
     nickname: str
@@ -82,5 +87,7 @@ class PlayerProfile(BaseModel):
     team_history: List[TeamPeriod] = []
     matches: List[PlayerMatch] = []
     totals: PlayerTotals
+    weapon_kills: List[WeaponKills] = []
+    matches_with_weapon_data: int = 0  # partidos con stats que tienen el desglose por arma
     date_from: Optional[date] = None
     date_to: Optional[date] = None

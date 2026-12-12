@@ -17,10 +17,11 @@ from app.models.matches import Match, MatchLineup, MatchPlayerStat, MatchStatus
 from app.models.users import ProProfile, User
 from app.services.match_status_service import sync_time_based_statuses
 from app.schemas.players import (
-    PlayerListItem, PlayerMatch, PlayerProfile, PlayerTotals, PublicTeam, TeamPeriod,
+    PlayerListItem, PlayerMatch, PlayerProfile, PlayerTotals, PublicTeam, TeamPeriod, WeaponKills,
 )
 from app.services.player_stats import (
-    Period, StatRow, age_from_birth_date, build_team_periods, compute_totals, match_result, period_days,
+    Period, StatRow, age_from_birth_date, aggregate_weapon_kills, build_team_periods, compute_totals,
+    match_result, period_days,
 )
 
 router = APIRouter()
@@ -157,6 +158,7 @@ async def get_player_profile(
 
     matches_out: List[PlayerMatch] = []
     stat_rows: List[StatRow] = []
+    weapon_data: List[dict] = []
     wins = draws = losses = 0
     for match, team_id, stat in entries.values():
         if team_id not in (match.team_a_id, match.team_b_id):
@@ -188,6 +190,8 @@ async def get_player_profile(
             hs_pct=stat.hs_pct if stat else None, rating=(stat.rating or None) if stat else None,
         ))
         if stat:
+            if stat.weapon_kills is not None:
+                weapon_data.append(stat.weapon_kills)
             known_rounds = [r for r in rounds_by_team.values() if r is not None]
             stat_rows.append(StatRow(
                 kills=stat.kills, deaths=stat.deaths, assists=stat.assists, damage=stat.damage,
@@ -203,5 +207,7 @@ async def get_player_profile(
         country=pro.country or None, age=age_from_birth_date(pro.birth_date, now.date()),
         roles_in_game=pro.roles_in_game or [], current_team=current,
         team_history=team_history, matches=matches_out, totals=totals,
+        weapon_kills=[WeaponKills(**w) for w in aggregate_weapon_kills(weapon_data)],
+        matches_with_weapon_data=len(weapon_data),
         date_from=date_from, date_to=date_to,
     )

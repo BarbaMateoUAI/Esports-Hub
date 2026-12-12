@@ -66,3 +66,22 @@ def test_client_ip_prefers_forwarded_header():
     assert client_ip(_request()) == "10.0.0.5"
     assert client_ip(_request({"X-Forwarded-For": "200.1.1.1, 10.0.0.1"})) == "200.1.1.1"
     assert client_ip(None) is None
+
+
+def test_guest_cannot_download_backup(client):
+    assert client.get("/api/admin/audit/backup").status_code == 401
+
+
+@pytest.mark.parametrize("roles,perms", [
+    (["ProPlayer"], []),
+    (["MatchAdmin"], ["view_audit", "manage_users"]),  # ver la auditoría no alcanza para bajar la base
+])
+def test_only_admin_role_can_download_backup(client, user_factory, roles, perms):
+    _as(user_factory(roles=roles, permissions=perms))
+    assert client.get("/api/admin/audit/backup").status_code == 403
+
+
+def test_backup_filename_has_db_name_and_timestamp():
+    from datetime import datetime
+    from app.services.db_backup_service import backup_filename
+    assert backup_filename(datetime(2026, 12, 12, 9, 5, 7)) == "backup_test_20261212_090507.bak"

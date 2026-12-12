@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarRange, UserCircle } from 'lucide-react';
+import { ArrowLeft, CalendarRange, FileDown, Loader, UserCircle } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { errorMessage } from '../matches/matchTypes';
-import { ROLE_LABEL, formatDuration, formatShortDate } from './playerTypes';
+import { ROLE_LABEL, formatDuration, formatShortDate, killsDeathsByMap, weaponLabel } from './playerTypes';
 import type { PlayerProfileData } from './playerTypes';
+import { downloadPlayerPdf } from './playerPdf';
 
 const toISODate = (d: Date) => {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -33,6 +36,10 @@ const StatTile = ({ label, value, hint }: { label: string; value: string; hint?:
   </div>
 );
 
+const PIE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#6b7280'];
+const MAX_WEAPON_SLICES = 7; // el resto se agrupa en "Otras"
+const tooltipStyle = { backgroundColor: '#1c2026', borderColor: '#374151', color: '#fff', borderRadius: 6 };
+
 const fmt = (v: number | null | undefined, suffix = '') => (v === null || v === undefined ? '-' : `${v}${suffix}`);
 
 export default function PlayerProfile() {
@@ -45,6 +52,14 @@ export default function PlayerProfile() {
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filterError, setFilterError] = useState<string | null>(null);
+
+  // Descarga en PDF: solo dueños de equipo y administradores
+  const { roles } = useAuth();
+  const canDownloadPdf = !!roles?.some(r => r === 'TeamOwner' || r === 'Admin');
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const pieRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (dateFrom && dateTo && dateFrom > dateTo) {
@@ -76,14 +91,57 @@ export default function PlayerProfile() {
   if (!player) return <div className="p-8 max-w-7xl mx-auto text-gray-400">{filterError || 'Cargando...'}</div>;
 
   const t = player.totals;
+
+  // Pie: kills por arma (top N + "Otras")
+  const totalWeaponKills = player.weapon_kills.reduce((acc, w) => acc + w.kills, 0);
+  const top = player.weapon_kills.slice(0, MAX_WEAPON_SLICES).map(w => ({ name: weaponLabel(w.weapon), value: w.kills }));
+  const others = player.weapon_kills.slice(MAX_WEAPON_SLICES).reduce((acc, w) => acc + w.kills, 0);
+  const weaponData = others ? [...top, { name: 'Otras', value: others }] : top;
+  const statsMatches = player.matches.filter(m => m.has_stats).length;
+
+  // Barras: kills y muertes por mapa (no crece con la cantidad de partidos)
+  const barData = killsDeathsByMap(player.matches);
+
+  const handleDownloadPdf = async () => {
+    try {
+      setGeneratingPdf(true);
+      setPdfError(null);
+      await downloadPlayerPdf({
+        player, dateFrom, dateTo, pieContainer: pieRef.current, barContainer: barRef.current,
+        pieColors: PIE_COLORS, weaponSlices: weaponData,
+      });
+    } catch (err) {
+      console.error(err);
+      setPdfError('No se pudo generar el PDF.');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
   const inputCls = 'bg-[#0d1015] border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:border-hltv-accent outline-none [color-scheme:dark]';
   const filtered = !!(dateFrom || dateTo);
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
-      <Link to="/players" className="inline-flex items-center gap-1 text-sm text-gray-400 hover:text-white">
-        <ArrowLeft className="w-4 h-4" /> Jugadores
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/players" className="inline-flex items-center gap-1 text-sm text-gray-400 hover:text-white">
+          <ArrowLeft className="w-4 h-4" /> Jugadores
+        </Link>
+        {canDownloadPdf && (
+          <div className="flex items-center gap-3">
+            {pdfError && <span className="text-sm text-red-300">{pdfError}</span>}
+            <button
+              onClick={handleDownloadPdf}
+              disabled={generatingPdf || loading || !!filterError}
+              title={filtered ? 'Descarga las estadísticas del período filtrado' : 'Descarga todas las estadísticas del jugador'}
+              className="flex items-center gap-1.5 text-sm font-bold px-3 py-2 rounded bg-hltv-accent text-white hover:bg-hltv-accentHover disabled:opacity-50 disabled:cursor-wait"
+            >
+              {generatingPdf ? <Loader className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+              {generatingPdf ? 'Generando PDF...' : 'Descargar PDF'}
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Datos públicos */}
       <section className="bg-[#1c2026] border border-gray-800 rounded-md p-6 flex flex-col sm:flex-row gap-6">
@@ -186,6 +244,64 @@ export default function PlayerProfile() {
             </ol>
           )}
         </section>
+        {/* Gráficos */}
+        {t.matches_with_stats > 0 && (
+          <>
+            <section className="lg:col-span-1 bg-[#1c2026] border border-gray-800 rounded-md p-5 flex flex-col">
+              <h2 className="text-white font-bold">Kills por arma</h2>
+              <p className="text-xs text-gray-500 mb-2">
+                {totalWeaponKills} kills
+                {player.matches_with_weapon_data < statsMatches && ` · basado en ${player.matches_with_weapon_data} de ${statsMatches} partidos (el resto no tiene el detalle por arma)`}
+              </p>
+              {weaponData.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center text-sm text-gray-500 min-h-[200px]">
+                  No hay datos de armas para este período.
+                </div>
+              ) : (
+                <div className="h-72" ref={pieRef}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie isAnimationActive={false} data={weaponData} dataKey="value" nameKey="name" cx="50%" cy="45%" outerRadius={80} innerRadius={40} paddingAngle={2} stroke="none">
+                        {weaponData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }}
+                        formatter={(value: any, name: any) => [`${value} kills (${Math.round(100 * Number(value) / totalWeaponKills)}%)`, name]}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+
+            <section className="lg:col-span-2 bg-[#1c2026] border border-gray-800 rounded-md p-5 flex flex-col">
+              <h2 className="text-white font-bold">Kills y muertes por mapa</h2>
+              <p className="text-xs text-gray-500 mb-2">
+                Suma de los {statsMatches} {statsMatches === 1 ? 'partido' : 'partidos'} con estadísticas{filtered ? ' del período' : ''}
+              </p>
+              <div className="h-72" ref={barRef}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={barData} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />
+                    <XAxis dataKey="name" tick={{ fill: '#9ca3af', fontSize: 11 }} interval={0} />
+                    <YAxis tick={{ fill: '#9ca3af', fontSize: 11 }} allowDecimals={false} />
+                    <Tooltip
+                      contentStyle={tooltipStyle} cursor={{ fill: '#ffffff0d' }}
+                      labelFormatter={(label: any, payload: any) => {
+                        const n = payload?.[0]?.payload?.partidos;
+                        return n ? `${label} · ${n} ${n === 1 ? 'partido' : 'partidos'}` : label;
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar isAnimationActive={false} dataKey="Kills" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="Muertes" fill="#ef4444" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </>
+        )}
       </div>
 
       {/* Partidos jugados */}

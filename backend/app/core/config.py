@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     DEMO_STORAGE_DIR: str = "demos_storage"
     DEMO_MAX_SIZE_MB: int = 500
 
+    # Backup de la base: ruta a pg_dump. Si se deja vacío se busca en el PATH
+    # y en las instalaciones estándar de PostgreSQL en Windows.
+    PG_DUMP_PATH: str | None = None
+
     model_config =SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 settings = Settings()

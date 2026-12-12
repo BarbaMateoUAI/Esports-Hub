@@ -94,6 +94,22 @@ def compute_totals(rows: list[StatRow]) -> dict:
     }
 
 
+def aggregate_weapon_kills(per_match: list[Optional[dict]]) -> list[dict]:
+    """
+    Suma las kills por arma de varios partidos. Los partidos sin el dato (None) se ignoran.
+    Devuelve [{"weapon": "ak47", "kills": 30}, ...] de mayor a menor.
+    """
+    totals: dict[str, int] = {}
+    for wk in per_match:
+        for weapon, kills in (wk or {}).items():
+            if kills:
+                totals[weapon] = totals.get(weapon, 0) + int(kills)
+    return [
+        {"weapon": w, "kills": k}
+        for w, k in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
 def match_result(team_score: Optional[int], opponent_score: Optional[int]) -> Optional[str]:
     if team_score is None or opponent_score is None:
         return None

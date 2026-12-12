@@ -1,15 +1,22 @@
+import asyncio
+import os
 from datetime import date, datetime, time
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from app.api.deps import get_db, require_view_audit
+from starlette.background import BackgroundTask
+
+from app.api.deps import get_db, require_admin_role, require_view_audit
 from app.models.audit import AuditEvent, AuditLog
 from app.models.users import User
+from app.services.audit_service import record_event
+from app.services.db_backup_service import BackupError, backup_filename, create_backup_file
 
 router = APIRouter()
 
@@ -67,3 +74,24 @@ async def list_audit_logs(
         .offset((page - 1) * page_size).limit(page_size)
     )).scalars().all()
     return AuditLogPage(items=items, total=total, page=page, page_size=page_size)
+
+
+@router.get("/backup")
+async def download_database_backup(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_role),
+):
+    """Descarga un backup completo de la base (.bak, formato custom de pg_dump). Solo rol Admin; queda registrado en la auditoría."""
+    try:
+        path = await asyncio.to_thread(create_backup_file)
+    except BackupError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    await record_event(db, AuditEvent.DB_BACKUP, current_user.email, request, user_id=current_user.id)
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        filename=backup_filename(),
+        background=BackgroundTask(os.remove, path),
+    )

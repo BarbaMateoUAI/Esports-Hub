@@ -107,3 +107,20 @@ def test_result_never_exposes_steamids():
 def test_empty_ticks_raise_controlled_error():
     with pytest.raises(DemoParseError):
         build_result(pl.DataFrame(), None, None, None)
+
+
+def test_weapon_kills_only_count_enemy_kills_and_merge_knives():
+    def k(att, vic, att_side, vic_side, weapon):
+        return {**_kill(att, vic, att_side, vic_side), "weapon": weapon}
+    kills = pl.DataFrame([
+        k(TEAM1[0], TEAM2[0], "ct", "t", "ak47"),
+        k(TEAM1[0], TEAM2[1], "ct", "t", "weapon_ak47"),
+        k(TEAM1[0], TEAM2[2], "ct", "t", "awp"),
+        k(TEAM1[0], TEAM2[3], "ct", "t", "knife_karambit"),
+        k(TEAM1[0], TEAM2[4], "ct", "t", "bayonet"),
+        k(TEAM1[0], TEAM1[1], "ct", "ct", "m4a1"),  # teamkill: no cuenta
+    ])
+    result = build_result(_ticks(), kills, None, None)
+    alpha = next(p for g in result.groups for p in g.players if p.name == "alpha")
+    assert alpha.weapon_kills == {"ak47": 2, "awp": 1, "knife": 2}
+    assert sum(alpha.weapon_kills.values()) == alpha.kills

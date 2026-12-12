@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, Integer, ForeignKey, DateTime, Float, Text, Enum, Boolean, UniqueConstraint
+from sqlalchemy import String, Integer, ForeignKey, DateTime, Float, Text, Enum, Boolean, UniqueConstraint, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from app.db.database import Base
@@ -152,6 +152,8 @@ class DemoParsedPlayer(Base):
     hs_pct: Mapped[float] = mapped_column(Float, default=0.0)
     kast: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Kills por arma {"ak47": 12, ...}; NULL en demos parseadas antes de que existiera el dato
+    weapon_kills: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     group: Mapped["DemoParsedGroup"] = relationship(back_populates="players")
     assignment: Mapped[Optional["DemoPlayerAssignment"]] = relationship(
@@ -201,6 +203,7 @@ class MatchPlayerStat(Base):
     kast: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     rating: Mapped[float] = mapped_column(Float, default=0.0)
+    weapon_kills: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     match: Mapped["Match"] = relationship(back_populates="stats")
     pro: Mapped["ProProfile"] = relationship()

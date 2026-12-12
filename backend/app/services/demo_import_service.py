@@ -66,6 +66,7 @@ async def process_demo_import(import_id: int) -> None:
                     hs_pct=p.hs_pct,
                     kast=p.kast,
                     rating=p.rating,
+                    weapon_kills=p.weapon_kills,
                 ))
 
         demo_import.demo_map_name = (result.map_name or None) and result.map_name[:50]

@@ -85,3 +85,11 @@ def test_public_schemas_have_no_contract_fields():
     forbidden = {"salary", "buyout_clause", "duration_months", "proposed_salary", "amount", "transfer_offer_id"}
     for schema in (PlayerListItem, PlayerProfile, TeamPeriod, PlayerMatch, PlayerTotals, PublicTeam):
         assert not forbidden & set(schema.model_fields), schema.__name__
+
+
+def test_aggregate_weapon_kills_sums_and_sorts_ignoring_missing():
+    from app.services.player_stats import aggregate_weapon_kills
+    assert aggregate_weapon_kills([{"ak47": 3, "awp": 1}, None, {"awp": 4, "deagle": 0}, {}]) == [
+        {"weapon": "awp", "kills": 5}, {"weapon": "ak47", "kills": 3},
+    ]
+    assert aggregate_weapon_kills([]) == []

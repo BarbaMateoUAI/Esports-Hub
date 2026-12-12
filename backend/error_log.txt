@@ -39,7 +39,7 @@ Traceback (most recent call last):
   File "C:\esports\backend\venv\Lib\site-packages\fastapi\routing.py", line 344, in run_endpoint_function
     return await dependant.call(**values)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\esports\backend\app\api\endpoints\players.py", line 87, in get_player_profile
+  File "C:\esports\backend\app\api\endpoints\players.py", line 88, in get_player_profile
     pro = (await db.execute(_visible_pros_query().where(ProProfile.id == pro_id))).scalars().first()
                  ^^^^^^^^^^
   File "C:\esports\backend\tests\test_matches_permissions.py", line 15, in __getattr__
