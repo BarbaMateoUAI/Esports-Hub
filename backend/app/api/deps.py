@@ -9,6 +9,7 @@ from app.models.users import User, Role
 import jwt
 from jwt.exceptions import InvalidTokenError
 from app.core.config import settings
+from app.services.change_tracking import bind_audit_user
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/users/login")
 
@@ -45,6 +46,7 @@ async def get_current_user(
     user = result.scalars().first()
     if user is None:
         raise credentials_exception
+    await bind_audit_user(db, user.id, user.email)
     return user
 
 async def get_current_user_optional(
@@ -70,7 +72,10 @@ async def get_current_user_optional(
             selectinload(User.person)
         )
     )
-    return result.scalars().first()
+    user = result.scalars().first()
+    if user is not None:
+        await bind_audit_user(db, user.id, user.email)
+    return user
 
 MANAGE_MATCHES_PERMISSION = "manage_matches"
 

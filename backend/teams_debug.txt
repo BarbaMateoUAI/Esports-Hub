@@ -1,0 +1,1 @@
+update_my_team called! name=NaVi, country=None, logo=no
